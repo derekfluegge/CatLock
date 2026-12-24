@@ -17,8 +17,10 @@ Press **Ctrl+Esc** to lock. Press **Ctrl+Esc** again to unlock. While it's locke
   - jump up to a higher spot on the screen
   - curl up for a 30-second nap, with floating Zzz
   - get spooked, now and then: it jumps, puffs up, hisses and runs off
-- **Tray icon.** A cat face in the system tray, with a padlock badge while locked. Right-click it for **Lock now** or **Exit**.
-- **Tiny and self-contained.** One small `.exe`. No installer, no dependencies, no internet access, no settings files.
+- **Orange or black cat.** Right-click the tray icon → **Cat color**. The black cat has yellow eyes and a soft outline, so it shows up on dark backgrounds.
+- **Movie mode.** Right-click → **Movie mode (no cat)** to lock without the cat. The "Locked" banner flashes up for a few seconds and then nothing covers the screen, which is good for watching something while the cat's around.
+- **Tray icon.** A cat face in the system tray, with a padlock badge while locked. Right-click it for **Lock now**, the options above, or **Exit**.
+- **Tiny and self-contained.** One small `.exe`. No installer, no dependencies, no internet access. Your cat color and movie mode choices are remembered under `HKEY_CURRENT_USER\Software\CatLock`.
 
 ## Download and run
 
@@ -27,6 +29,8 @@ Press **Ctrl+Esc** to lock. Press **Ctrl+Esc** again to unlock. While it's locke
 3. Press **Ctrl+Esc** to lock and **Ctrl+Esc** again to unlock.
 
 Requires Windows 10 or 11. Nothing to install, because it uses .NET Framework 4, which comes with Windows.
+
+> **On a Mac?** There's a macOS version too, in the [`mac`](mac/) folder. It has the same cat, lives in the menu bar and uses Control+Esc. See [mac/README.md](mac/README.md).
 
 ### "Windows protected your PC"?
 
@@ -89,6 +93,7 @@ To change the lock combo, edit `ComboKey` and `ComboText` at the top of [`CatLoc
 | `CatWalker.cs` | The cat: behavior and all the drawing |
 | `MakeIcon.cs` | Generates `cat.ico` for the exe (run by `build.cmd`) |
 | `build.cmd` | Builds everything with the built-in C# compiler |
+| `mac/` | The macOS version (Swift). See [mac/README.md](mac/README.md) |
 
 ## License
 

@@ -66,17 +66,41 @@ class CatLockContext : ApplicationContext
     readonly OverlayForm overlay;
     readonly ShieldForm shield = new ShieldForm();
     readonly CatWalker cat = new CatWalker();
-    readonly Icon unlockedIcon = CatWalker.MakeIcon(false), lockedIcon = CatWalker.MakeIcon(true);
+    Icon unlockedIcon, lockedIcon;
+
+    // Movie mode: lock without the cat (and the banner only flashes up for a moment).
+    bool movieMode;
+    readonly System.Windows.Forms.Timer bannerTimer = new System.Windows.Forms.Timer { Interval = 3000 };
+    readonly ToolStripMenuItem orangeItem, blackItem, movieItem;
 
     public CatLockContext()
     {
+        CatWalker.Black = Settings.Get("BlackCat");
+        movieMode = Settings.Get("MovieMode");
+        MakeIcons();
+
         overlay = new OverlayForm("\U0001F512  Locked — press " + ComboText + " to unlock");
         var _ = overlay.Handle; // create handle so BeginInvoke works
+        bannerTimer.Tick += (s, e) =>
+        {
+            bannerTimer.Stop();
+            if (movieMode) overlay.Hide();
+        };
 
         var menu = new ContextMenuStrip();
         menu.Items.Add("Lock now", null, (s, e) => SetLocked(true));
         menu.Items.Add(new ToolStripSeparator());
+        orangeItem = new ToolStripMenuItem("Orange", null, (s, e) => SetBlackCat(false));
+        blackItem = new ToolStripMenuItem("Black", null, (s, e) => SetBlackCat(true));
+        var colorMenu = new ToolStripMenuItem("Cat color");
+        colorMenu.DropDownItems.Add(orangeItem);
+        colorMenu.DropDownItems.Add(blackItem);
+        menu.Items.Add(colorMenu);
+        movieItem = new ToolStripMenuItem("Movie mode (no cat)", null, (s, e) => SetMovieMode(!movieMode));
+        menu.Items.Add(movieItem);
+        menu.Items.Add(new ToolStripSeparator());
         menu.Items.Add("Exit", null, (s, e) => Exit());
+        UpdateMenuChecks();
 
         tray = new NotifyIcon { ContextMenuStrip = menu, Visible = true };
         UpdateTray();
@@ -178,10 +202,12 @@ class CatLockContext : ApplicationContext
             {
                 shield.Cover();          // first, so the banner and cat end up above it
                 overlay.ShowOverlay();
-                cat.Start();
+                if (movieMode) bannerTimer.Start();   // just a quick "you're locked" notice
+                else cat.Start();
             }
             else
             {
+                bannerTimer.Stop();
                 cat.Stop();
                 overlay.Hide();
                 shield.Hide();
@@ -190,10 +216,47 @@ class CatLockContext : ApplicationContext
         }));
     }
 
+    void SetBlackCat(bool black)
+    {
+        CatWalker.Black = black;   // the cat picks it up on its next frame
+        Settings.Set("BlackCat", black);
+        MakeIcons();
+        UpdateMenuChecks();
+        UpdateTray();
+    }
+
+    void SetMovieMode(bool on)
+    {
+        movieMode = on;
+        Settings.Set("MovieMode", on);
+        UpdateMenuChecks();
+        if (locked)
+        {
+            if (on) { cat.Stop(); overlay.Hide(); }
+            else { overlay.ShowOverlay(); cat.Start(); }
+        }
+        UpdateTray();
+    }
+
+    void MakeIcons()
+    {
+        unlockedIcon = CatWalker.MakeIcon(false);
+        lockedIcon = CatWalker.MakeIcon(true);
+    }
+
+    void UpdateMenuChecks()
+    {
+        orangeItem.Checked = !CatWalker.Black;
+        blackItem.Checked = CatWalker.Black;
+        movieItem.Checked = movieMode;
+    }
+
     void UpdateTray()
     {
         tray.Icon = locked ? lockedIcon : unlockedIcon;
-        tray.Text = locked ? "CatLock: LOCKED (" + ComboText + ")" : "CatLock: unlocked (" + ComboText + ")";
+        string state = locked ? "LOCKED" : "unlocked";
+        if (movieMode) state += ", movie mode";
+        tray.Text = "CatLock: " + state + " (" + ComboText + ")";
     }
 
     void Exit()
@@ -206,6 +269,35 @@ class CatLockContext : ApplicationContext
         shield.Close();
         cat.Close();
         ExitThread();
+    }
+}
+
+// Remembers the cat color and movie mode between runs (HKEY_CURRENT_USER\Software\CatLock).
+static class Settings
+{
+    const string KeyPath = @"Software\CatLock";
+
+    public static bool Get(string name)
+    {
+        try
+        {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(KeyPath))
+            {
+                object v = key == null ? null : key.GetValue(name);
+                return v is int && (int)v != 0;
+            }
+        }
+        catch { return false; }
+    }
+
+    public static void Set(string name, bool value)
+    {
+        try
+        {
+            using (var key = Microsoft.Win32.Registry.CurrentUser.CreateSubKey(KeyPath))
+                key.SetValue(name, value ? 1 : 0, Microsoft.Win32.RegistryValueKind.DWord);
+        }
+        catch { } // not being able to save a preference is no reason to crash
     }
 }
 

@@ -40,11 +40,58 @@ class CatWalker : Form
     [DllImport("gdi32.dll")] static extern IntPtr SelectObject(IntPtr hDC, IntPtr hObject);
     [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr hObject);
 
-    static readonly Color Fur = Color.FromArgb(240, 150, 60);
-    static readonly Color FurDark = Color.FromArgb(196, 106, 36);
+    // Coat: orange tabby (default) or black cat. Changing it takes effect on the next frame.
+    public static bool Black;
+
+    static Color Fur { get { return Black ? Color.FromArgb(48, 46, 54) : Color.FromArgb(240, 150, 60); } }
+    static Color FurDark { get { return Black ? Color.FromArgb(30, 29, 34) : Color.FromArgb(196, 106, 36); } }
+    static Color Sock { get { return Black ? Color.FromArgb(70, 68, 78) : Color.FromArgb(255, 235, 215); } }
+    static Color EyeLine { get { return Black ? Color.FromArgb(185, 185, 195) : Color.Black; } }      // closed eyes
+    static Color Mouth { get { return Black ? Color.FromArgb(165, 155, 160) : Color.FromArgb(90, 50, 20); } }
+    static readonly Color Iris = Color.FromArgb(225, 200, 60);                                      // black cat's yellow eyes
     static readonly Color Pink = Color.FromArgb(245, 160, 170);
     static readonly Color Tongue = Color.FromArgb(232, 92, 112);
-    static readonly Color Sock = Color.FromArgb(255, 235, 215);
+
+    // A soft light outline so the black cat stays visible on dark backgrounds (and a dark taskbar).
+    static readonly ImageAttributes HaloAttrs = MakeHaloAttrs();
+    readonly Bitmap haloScratch = new Bitmap(W, H, PixelFormat.Format32bppArgb);
+
+    static ImageAttributes MakeHaloAttrs()
+    {
+        var m = new ColorMatrix(new[]
+        {
+            new float[] { 0, 0, 0, 0, 0 },
+            new float[] { 0, 0, 0, 0, 0 },
+            new float[] { 0, 0, 0, 0, 0 },
+            new float[] { 0, 0, 0, 0.45f, 0 },
+            new float[] { 0.80f, 0.82f, 0.87f, 0, 1 },   // every pixel becomes light grey, at 45% of its alpha
+        });
+        var a = new ImageAttributes();
+        a.SetColorMatrix(m);
+        return a;
+    }
+
+    // Redraw target with a light silhouette peeking out around it in 8 directions.
+    static void AddHalo(Bitmap target, Bitmap scratch, int r)
+    {
+        using (var s = Graphics.FromImage(scratch))
+        {
+            s.Clear(Color.Transparent);
+            s.DrawImageUnscaled(target, 0, 0);
+        }
+        using (var g = Graphics.FromImage(target))
+        {
+            g.Clear(Color.Transparent);
+            int w = target.Width, h = target.Height;
+            for (int i = 0; i < 8; i++)
+            {
+                double a = i * Math.PI / 4;
+                int dx = (int)Math.Round(Math.Cos(a) * r), dy = (int)Math.Round(Math.Sin(a) * r);
+                g.DrawImage(scratch, new Rectangle(dx, dy, w, h), 0, 0, w, h, GraphicsUnit.Pixel, HaloAttrs);
+            }
+            g.DrawImageUnscaled(scratch, 0, 0);
+        }
+    }
 
     enum Eyes { Open, Blink, Content, Wide, LookUp, Sleep }
     enum Activity { Walk, Lick, Stretch, Scared, Flee, Swat, Jump, Nap }
@@ -251,6 +298,7 @@ class CatWalker : Form
                 case Activity.Nap: DrawNapping(g, fur, pink); break;
             }
         }
+        if (Black) AddHalo(frame, haloScratch, 2);
     }
 
     // Crouch, leap with front legs reaching and back legs pushing off, then land.
@@ -672,14 +720,18 @@ class CatWalker : Form
 
             if (locked)
             {
-                using (var p = new Pen(Color.FromArgb(60, 60, 60), 2.5f))
+                Color lockColor = Black ? Color.FromArgb(215, 215, 222) : Color.FromArgb(60, 60, 60);
+                using (var p = new Pen(lockColor, 2.5f))
                     g.DrawArc(p, 21, 15, 8, 9, 180, 180);           // shackle
-                using (var b = new SolidBrush(Color.FromArgb(60, 60, 60)))
+                using (var b = new SolidBrush(lockColor))
                     g.FillRectangle(b, 19, 20, 12, 10);            // body
                 using (var b = new SolidBrush(Color.FromArgb(250, 210, 80)))
                     g.FillRectangle(b, 24, 23, 2, 4);              // keyhole
             }
         }
+        if (Black)
+            using (var scratch = new Bitmap(size, size, PixelFormat.Format32bppArgb))
+                AddHalo(bmp, scratch, Math.Max(1, size / 32));
         return bmp;
     }
 
@@ -711,13 +763,27 @@ class CatWalker : Form
         switch (eyes)
         {
             case Eyes.Open:
+                if (Black)
+                {
+                    // yellow eyes with slit pupils
+                    using (var iris = new SolidBrush(Iris))
+                    {
+                        g.FillEllipse(iris, -14, -10, 10, 12);
+                        g.FillEllipse(iris, 4, -10, 10, 12);
+                    }
+                    g.FillEllipse(Brushes.Black, -10.5f, -9, 3, 10);
+                    g.FillEllipse(Brushes.Black, 7.5f, -9, 3, 10);
+                    g.FillEllipse(Brushes.White, -12.5f, -8, 2.5f, 2.5f);
+                    g.FillEllipse(Brushes.White, 5.5f, -8, 2.5f, 2.5f);
+                    break;
+                }
                 g.FillEllipse(Brushes.Black, -13, -9, 8, 11);
                 g.FillEllipse(Brushes.Black, 5, -9, 8, 11);
                 g.FillEllipse(Brushes.White, -11, -7, 3, 3);
                 g.FillEllipse(Brushes.White, 7, -7, 3, 3);
                 break;
             case Eyes.Blink:
-                using (var p = new Pen(Color.Black, 2))
+                using (var p = new Pen(EyeLine, 2))
                 {
                     g.DrawLine(p, -13, -3, -5, -3);
                     g.DrawLine(p, 5, -3, 13, -3);
@@ -732,7 +798,7 @@ class CatWalker : Form
                 g.FillEllipse(Brushes.White, 8, -12, 3, 3);
                 break;
             case Eyes.Sleep: // peacefully closed
-                using (var p = RoundPen(Color.Black, 2))
+                using (var p = RoundPen(EyeLine, 2))
                 {
                     g.DrawArc(p, -14, -7, 10, 7, 0, 180);
                     g.DrawArc(p, 4, -7, 10, 7, 0, 180);
@@ -750,7 +816,7 @@ class CatWalker : Form
                 g.FillEllipse(Brushes.Black, 8, -7, 4, 5);
                 break;
             case Eyes.Content: // happy closed eyes
-                using (var p = RoundPen(Color.Black, 2))
+                using (var p = RoundPen(EyeLine, 2))
                 {
                     g.DrawArc(p, -14, -6, 10, 7, 180, 180);
                     g.DrawArc(p, 4, -6, 10, 7, 180, 180);
@@ -773,7 +839,7 @@ class CatWalker : Form
         }
         g.FillPolygon(pink, new[] { new PointF(-4, 5), new PointF(4, 5), new PointF(0, 9) });
         if (yawn <= 0.05f)
-            using (var p = new Pen(Color.FromArgb(90, 50, 20), 1.5f))
+            using (var p = new Pen(Mouth, 1.5f))
             {
                 g.DrawArc(p, -6, 6, 6, 6, 0, 180);
                 g.DrawArc(p, 0, 6, 6, 6, 0, 180);

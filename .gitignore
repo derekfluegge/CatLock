@@ -1,3 +1,9 @@
 # Build output - CatLock.exe goes in a GitHub Release, not the repo
 *.exe
 *.pdb
+
+# macOS build output - CatLock-mac.zip goes in a GitHub Release
+mac/build/
+mac/CatLock.app/
+mac/CatLock-mac.zip
+.DS_Store
